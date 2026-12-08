@@ -1,1 +1,209 @@
-<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>{% for item in items %}<p class="item">{{ item.filename }} {{ item.memo }}</p>{% endfor %}</body></html>
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>스크린샷 정리기</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f0f2f5; margin: 0; padding: 20px 10px; display: flex; justify-content: center; }
+    .container { width: 100%; max-width: 480px; background: white; padding: 20px; box-sizing: border-box; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+    h1 { font-size: 24px; margin-top: 0; text-align: center; }
+    .upload-section { border: 2px dashed #ccc; padding: 20px; text-align: center; border-radius: 8px; margin-bottom: 20px; }
+    input[type="file"], select, input[type="text"] { font-size: 16px; min-height: 48px; box-sizing: border-box; }
+    button { font-size: 16px; min-height: 48px; padding: 0 20px; cursor: pointer; border: none; border-radius: 4px; background-color: #007bff; color: white; transition: opacity 0.2s; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.secondary { background-color: #6c757d; }
+    .progress-area { margin: 15px 0; font-weight: bold; }
+    .status-list { list-style: none; padding: 0; margin: 10px 0; font-size: 14px; }
+     .status-item { padding: 8px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; overflow: hidden; }
+     .status-file-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 10px; }
+     .status-text { flex: 1; word-break: break-all; }
+    .status-text { flex: 1; word-break: break-all; margin-right: 10px; }
+    .retry-btn { padding: 4px 8px; font-size: 12px; min-height: auto; }
+    .search-section { margin: 20px 0; padding: 15px 0; border-top: 1px solid #eee; border-bottom: 1px solid #eee; }
+    .search-form { display: flex; flex-direction: column; gap: 10px; }
+    .search-form input, .search-form select { width: 100%; border: 1px solid #ccc; border-radius: 4px; padding: 0 10px; }
+    .list-header { font-size: 18px; font-weight: bold; margin-bottom: 10px; }
+    .card { border: 1px solid #ddd; border-radius: 8px; padding: 15px; margin-bottom: 15px; position: relative; }
+    .category-badge { display: inline-block; font-size: 12px; background: #e9ecef; padding: 2px 6px; border-radius: 4px; margin-bottom: 5px; }
+    .memo { font-weight: bold; display: block; font-size: 16px; margin-bottom: 5px; }
+    .meta { font-size: 13px; color: #666; }
+    details { margin-top: 10px; font-size: 14px; }
+    summary { cursor: pointer; color: #007bff; }
+    .empty-msg { text-align: center; color: #888; padding: 20px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>스크린샷 정리기</h1>
+    <div class="upload-section">
+      <input type="file" id="fileInput" accept="image/*" multiple><br><br>
+      <button id="classifyBtn">분류하기</button>
+      <div id="progressInfo" class="progress-area"></div>
+         <ul id="statusList" class="status-list"></ul>
+      <button id="refreshBtn" class="secondary" style="display:none;">목록 새로 고침</button>
+    </div>
+    <div class="search-section">
+      <form class="search-form" method="get" action="/">
+        <input type="text" name="q" value="{{ q }}" placeholder="검색어 입력">
+        <select name="category">
+          <option value="" {% if category == "" %}selected{% endif %}>전체</option>
+          <option value="영수증" {% if category == "영수증" %}selected{% endif %}>영수증</option>
+          <option value="일정" {% if category == "일정" %}selected{% endif %}>일정</option>
+          <option value="쇼핑" {% if category == "쇼핑" %}selected{% endif %}>쇼핑</option>
+          <option value="정보" {% if category == "정보" %}selected{% endif %}>정보</option>
+          <option value="기타" {% if category == "기타" %}selected{% endif %}>기타</option>
+        </select>
+        <button type="submit">검색</button>
+      </form>
+    </div>
+    <div class="list-section">
+      <div class="list-header">{{ items|length }}개</div>
+      {% if items %}
+        {% for item in items %}
+          <div class="card">
+            {% if item.category %}<span class="category-badge">{{ item.category }}</span>{% endif %}
+            <span class="memo">{{ item.memo }}</span>
+             <div class="meta"><span class="file-name">{{ item.filename }}</span> · {{ item.taken_at }}</div>
+            {% if item.text %}
+            <details>
+              <summary>읽은 글</summary>
+              <div style="white-space: pre-wrap; margin-top:5px;">{{ item.text }}</div>
+            </details>
+            {% endif %}
+          </div>
+        {% endfor %}
+      {% else %}
+        {% if q or category %}
+          <div class="empty-msg">찾는 캡처가 없습니다.</div>
+        {% else %}
+          <div class="empty-msg">저장된 캡처가 없습니다.</div>
+        {% endif %}
+      {% endif %}
+    </div>
+  </div>
+  <script>
+    const fileInput = document.getElementById('fileInput');
+    const classifyBtn = document.getElementById('classifyBtn');
+    const progressInfo = document.getElementById('progressInfo');
+    const statusList = document.getElementById('statusList');
+    const refreshBtn = document.getElementById('refreshBtn');
+    let anyCompleted = false;
+    function shrinkImage(file, maxSize = 1280) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL("image/jpeg", 0.85));
+        };
+        img.onerror = reject;
+        img.src = URL.createObjectURL(file);
+      });
+    }
+    function formatDate(timestamp) {
+      const date = new Date(timestamp);
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, '0');
+      const d = String(date.getDate()).padStart(2, '0');
+      const hh = String(date.getHours()).padStart(2, '0');
+      const mm = String(date.getMinutes()).padStart(2, '0');
+      return `${y}-${m}-${d} ${hh}:${mm}`;
+    }
+     async function processSingleFile(file, li) {
+       const statusText = li.querySelector('.status-text');
+       const retryBtn = li.querySelector('.retry-btn');
+       
+       // Disable button and hide it initially during processing
+       retryBtn.disabled = true;
+       retryBtn.style.display = 'none';
+       
+       try {
+         statusText.textContent = "처리 중";
+         const image = await shrinkImage(file);
+         const taken_at = formatDate(file.lastModified);
+         const response = await fetch("/classify", {
+           method: "POST",
+           headers: { "Content-Type": "application/json" },
+           body: JSON.stringify({ image, filename: file.name, taken_at })
+         });
+         const data = await response.json();
+         
+         if (data.status === "ok") {
+           statusText.textContent = "완료: " + data.item.category;
+           anyCompleted = true;
+           return "ok";
+         } else if (data.status === "duplicate") {
+           statusText.textContent = "이미 있음";
+           anyCompleted = true;
+           return "duplicate";
+         } else if (data.status === "fail") {
+           statusText.textContent = "읽지 못했습니다";
+           retryBtn.disabled = false;
+           retryBtn.style.display = "inline-block";
+           return "fail";
+         } else {
+           statusText.textContent = "오류: " + (data.message || "알 수 없는 오류");
+           retryBtn.disabled = false;
+           retryBtn.style.display = "inline-block";
+           return "error";
+         }
+       } catch (e) {
+         statusText.textContent = "오류: 서버에 연결하지 못했습니다";
+         retryBtn.disabled = false;
+         retryBtn.style.display = "inline-block";
+         return "error";
+       } finally {
+         if (anyCompleted) refreshBtn.style.display = "inline-block";
+       }
+     }
+    classifyBtn.addEventListener('click', async () => {
+      const files = Array.from(fileInput.files);
+      if (files.length === 0) return;
+      classifyBtn.disabled = true;
+      statusList.innerHTML = "";
+      progressInfo.textContent = "";
+      anyCompleted = false;
+      refreshBtn.style.display = "none";
+      let completedCount = 0, duplicateCount = 0, failCount = 0, errorCount = 0;
+       const fileEntries = files.map(file => {
+         const li = document.createElement('li');
+         li.className = 'status-item';
+         const fileNameSpan = document.createElement('span');
+         fileNameSpan.className = 'status-file-name';
+         fileNameSpan.textContent = file.name;
+         li.appendChild(fileNameSpan);
+         const statusTextSpan = document.createElement('span');
+         statusTextSpan.className = 'status-text';
+         statusTextSpan.textContent = " (대기)";
+         li.appendChild(statusTextSpan);
+         const retryBtn = document.createElement('button');
+         retryBtn.className = 'retry-btn secondary';
+         retryBtn.textContent = '다시 시도';
+         retryBtn.style.display = 'none';
+         retryBtn.onclick = () => processSingleFile(file, li);
+         li.appendChild(retryBtn);
+         statusList.appendChild(li);
+         return li;
+       });
+
+       for (let i = 0; i < files.length; i++) {
+         const file = files[i];
+         const li = fileEntries[i];
+         progressInfo.textContent = `${i + 1}/${files.length} 처리 중`;
+         const result = await processSingleFile(file, li);
+         if (result === "ok") completedCount++;
+         else if (result === "duplicate") duplicateCount++;
+         else if (result === "fail") failCount++;
+         else if (result === "error") errorCount++;
+       }
+       progressInfo.textContent = `다 끝났습니다 (완료 ${completedCount}, 중복 ${duplicateCount}, 실패 ${failCount + errorCount})`;
+      classifyBtn.disabled = false;
+    });
+    refreshBtn.onclick = () => location.reload();
+  </script>
+</body>
+</html>

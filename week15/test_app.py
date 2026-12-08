@@ -173,6 +173,13 @@ class TestApp(unittest.TestCase):
         self.assertIn("편의점".encode("utf-8"), response.data)
         self.assertNotIn("과제 마감".encode("utf-8"), response.data)
 
+    def test_11_html_structure(self):
+        """11. GET / 의 본문에 <!DOCTYPE html> 과 <html 이 각각 정확히 1번씩 들어있다"""
+        response = self.client.get("/")
+        content = response.data.decode("utf-8")
+        self.assertEqual(content.count("<!DOCTYPE html>"), 1)
+        self.assertEqual(content.count("<html"), 1)
+
 if __name__ == "__main__":
     suite = unittest.TestLoader().loadTestsFromTestCase(TestApp)
     result = unittest.TextTestRunner(verbosity=1).run(suite)

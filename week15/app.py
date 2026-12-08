@@ -37,6 +37,11 @@ def classify_endpoint():
     except Exception:
         return jsonify({"status": "bad_request", "message": "요청 형식이 잘못되었습니다."}), 400
 
+    items = store.load_items(app.config["DATA_PATH"])
+    existing_item = store.find_item(items, filename, taken_at)
+    if existing_item:
+        return jsonify({"status": "duplicate", "item": existing_item}), 200
+
     result = classify.classify_image(image_bytes, mime)
 
     if result.get("status") == "ok":

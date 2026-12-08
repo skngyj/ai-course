@@ -180,6 +180,36 @@ class TestApp(unittest.TestCase):
         self.assertEqual(content.count("<!DOCTYPE html>"), 1)
         self.assertEqual(content.count("<html"), 1)
 
+    @patch("classify.classify_image")
+    def test_12_classify_duplicate_preexisting(self, mock_classify):
+        """12. 이미 존재하는 항목(filename, taken_at 동일) 요청 시 duplicate 처리된다"""
+        import store
+        # 1. 임시 items.json에 데이터 먼저 저장
+        existing_item = {"filename": "dup.png", "taken_at": "2026-12-08 10:00", "category": "정보", "memo": "이미 저장됨", "text": "t"}
+        store.save_items([existing_item], app.config["DATA_PATH"])
+        
+        # 2. 같은 정보로 POST 요청
+        fake_img = "data:image/png;base64," + base64.b64encode(b"fake").decode()
+        payload = {
+            "image": fake_img,
+            "filename": "dup.png",
+            "taken_at": "2026-12-08 10:00"
+        }
+        response = self.client.post("/classify", json=payload)
+        
+        # 3. 검증
+        self.assertEqual(response.status_code, 200)
+        res_json = response.get_json()
+        self.assertEqual(res_json["status"], "duplicate")
+        self.assertEqual(res_json["item"]["memo"], "이미 저장됨")
+        
+        # classify_image는 호출되지 않아야 함
+        mock_classify.assert_not_called()
+        
+        # 저장된 항목은 여전히 1개여야 함
+        items = store.load_items(app.config["DATA_PATH"])
+        self.assertEqual(len(items), 1)
+
 if __name__ == "__main__":
     suite = unittest.TestLoader().loadTestsFromTestCase(TestApp)
     result = unittest.TextTestRunner(verbosity=1).run(suite)

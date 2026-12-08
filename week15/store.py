@@ -28,6 +28,13 @@ def add_item(items, item):
     items.append(item)
     return True
 
+def find_item(items, filename, taken_at):
+    """filename과 taken_at이 둘 다 같은 첫 항목을 돌려주고, 없으면 None을 돌려준다."""
+    for item in items:
+        if item.get('filename') == filename and item.get('taken_at') == taken_at:
+            return item
+    return None
+
 def search(items, query="", category=""):
     """query와 category를 사용하여 필터링된 항목 목록을 돌려준다. 결과는 taken_at 기준 내림차순 정렬된다."""
     query = query.strip().lower()

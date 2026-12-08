@@ -4,7 +4,7 @@ import json
 import tempfile
 import shutil
 import sys
-from store import load_items, save_items, add_item, search
+from store import load_items, save_items, add_item, search, find_item
 
 class TestStore(unittest.TestCase):
     def setUp(self):
@@ -134,6 +134,17 @@ class TestStore(unittest.TestCase):
             f.write("{깨진")
         with self.assertRaises(json.JSONDecodeError):
             load_items(path)
+
+    def test_14(self):
+        """14. find_item: B 항목을 찾거나 None을 반환한다"""
+        items = [
+            {"filename": "A.png", "taken_at": "2026-12-01 09:00"},
+            {"filename": "B.png", "taken_at": "2026-12-05 18:00"},
+            {"filename": "C.png", "taken_at": "2026-12-03 12:00"},
+            {"filename": "D.png", "taken_at": "2026-12-07 20:00"}
+        ]
+        self.assertEqual(find_item(items, "B.png", "2026-12-05 18:00"), items[1])
+        self.assertIsNone(find_item(items, "B.png", "2026-12-05 19:00"))
 
 if __name__ == "__main__":
     suite = unittest.TestLoader().loadTestsFromTestCase(TestStore)
